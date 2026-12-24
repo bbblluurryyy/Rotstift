@@ -2,7 +2,7 @@ import { db, einstellungen } from './db.js';
 import { FEHLERARTEN, zerlege, ersetzeStelle, zaehleWoerter, klassenueberblick } from './text.js';
 import { verkleinere, drehe, schwaerzer } from './foto.js';
 import { schreibeBogen, alsDateien, STUFEN } from './bogen.js';
-import { lies, pruefe, pruefeSchluessel, KiFehler } from './ki.js';
+import { lies, liesKriterien, pruefe, pruefeSchluessel, KiFehler } from './ki.js';
 import { beispiel } from './beispiel.js';
 
 const app = document.getElementById('app');
@@ -25,6 +25,8 @@ const KRITERIEN = {
   Brief: ['Ort, Datum, Anrede und Gruß', 'Passender Inhalt', 'Bezug auf den Empfänger', 'Freundliche, klare Sprache'],
   Sachtext: ['Wichtige Informationen sind enthalten', 'Sinnvolle Gliederung', 'Eigene Worte', 'Sachliche Sprache'],
 };
+
+const MAX_PDF = 15 * 1024 * 1024;
 
 // ---------- Kleinteile ----------
 
@@ -185,14 +187,51 @@ const seiten = {
         <div class="zwei"><label>Textsorte<select name="art">${wahl([...Object.keys(KRITERIEN), 'Anderer Text'], a.art)}</select></label>
         <label>Klasse<select name="klasse">${wahl(['2. Klasse', '3. Klasse', '4. Klasse'], a.klasse)}</select></label></div>
         <label>Bewertungskriterien <small>eins pro Zeile</small><textarea name="kriterien" rows="6" required>${sicher(a.kriterien.join('\n'))}</textarea></label>
+        <div class="einlesen"><label class="knopf still dateiwahl"><span id="einlesen">Aus PDF oder Foto einlesen</span><input type="file" id="vorlage" accept="image/*,application/pdf" multiple></label>
+        <p class="klein" id="gelesen" role="status">Zum Beispiel dein Bewertungsbogen oder eine Checkliste. Danach kannst du alles noch ändern.</p></div>
         <label>Was habt ihr geübt? <small>freiwillig</small><textarea name="hinweis" rows="3" placeholder="Zum Beispiel: Satzanfänge, wörtliche Rede. Kommas bei Aufzählungen kennen die Kinder schon.">${sicher(a.hinweis)}</textarea></label>
         ${alt ? '<button type="button" class="knopf text gefahr-text" id="weg">Aufsatz mit allen Texten löschen</button>' : ''}
       </form></main>
       <footer class="fuss"><button class="knopf" form="f">${alt ? 'Speichern' : 'Weiter zu den Fotos'}</button></footer>`;
     const f = $('#f');
+    const istVorlage = () => Object.values(KRITERIEN).some((k) => k.join('\n') === f.kriterien.value.trim());
     f.art.onchange = () => {
-      const vorlage = Object.values(KRITERIEN).some((k) => k.join('\n') === f.kriterien.value.trim());
-      if ((vorlage || !f.kriterien.value.trim()) && KRITERIEN[f.art.value]) f.kriterien.value = KRITERIEN[f.art.value].join('\n');
+      if ((istVorlage() || !f.kriterien.value.trim()) && KRITERIEN[f.art.value]) f.kriterien.value = KRITERIEN[f.art.value].join('\n');
+    };
+    $('#vorlage').onchange = async (e) => {
+      const dateien = [...e.target.files];
+      e.target.value = '';
+      if (!dateien.length) return;
+      // Nicht zu den Einstellungen springen, sonst wären die Eingaben weg.
+      if (!einstellungen.schluessel) return melde('Dafür braucht es erst den Schlüssel in den Einstellungen.');
+      const [wahlfeld, knopf, status] = [$('#vorlage'), $('.fuss .knopf'), $('#gelesen')];
+      const zeigeStand = (laeuft, text) => {
+        wahlfeld.disabled = knopf.disabled = f.kriterien.readOnly = laeuft;
+        $('#einlesen').textContent = laeuft ? 'Kriterien werden gelesen …' : 'Aus PDF oder Foto einlesen';
+        status.textContent = text;
+      };
+      zeigeStand(true, 'Lass Rotstift so lange geöffnet.');
+      try {
+        const istPdf = (d) => d.type === 'application/pdf' || /\.pdf$/i.test(d.name);
+        const pdfs = dateien.filter(istPdf);
+        if (pdfs.reduce((summe, d) => summe + d.size, 0) > MAX_PDF) throw new KiFehler('Das PDF ist zu groß. Bis 15 MB klappt es.');
+        const fotos = [];
+        for (const d of dateien.filter((x) => !istPdf(x))) {
+          fotos.push(await verkleinere(d).catch(() => { throw new KiFehler('Dieses Bild lässt sich nicht öffnen.'); }));
+        }
+        const neu = await liesKriterien({ fotos, pdfs });
+        if (!f.isConnected) return;
+        const bisher = zeilen(f.kriterien.value);
+        const eigene = bisher.length && !istVorlage();
+        f.kriterien.value = (eigene ? [...new Set([...bisher, ...neu.kriterien])] : neu.kriterien).join('\n');
+        f.kriterien.rows = Math.min(14, Math.max(6, zeilen(f.kriterien.value).length + 2));
+        if (!f.titel.value.trim()) f.titel.value = neu.titel.slice(0, 90);
+        if (!f.hinweis.value.trim()) f.hinweis.value = neu.hinweis;
+        zeigeStand(false, `${mehrzahl(neu.kriterien.length, 'Kriterium', 'Kriterien')} gelesen${eigene ? ' und zu deinen dazugeschrieben' : ''}. Bitte kurz durchsehen.`);
+      } catch (fehler) {
+        if (!(fehler instanceof KiFehler)) console.error(fehler);
+        if (f.isConnected) zeigeStand(false, fehler instanceof KiFehler ? fehler.message : 'Das hat nicht geklappt. Bitte noch einmal versuchen.');
+      }
     };
     f.onsubmit = async (e) => {
       e.preventDefault();

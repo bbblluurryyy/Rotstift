@@ -1,8 +1,10 @@
 # Rotstift
 
+**App öffnen: <https://bbblluurryyy.github.io/Rotstift/>** (großes R)
+
 Web-App fürs iPhone, die Grundschullehrkräften beim Korrigieren handgeschriebener Übungsaufsätze hilft.
 
-1. Aufsatz mit Bewertungskriterien anlegen
+1. Aufsatz mit Bewertungskriterien anlegen, auf Wunsch aus einem PDF oder Foto eingelesen
 2. Hefte nacheinander fotografieren, Namen auf dem Foto abdecken
 3. Claude liest die Handschrift und markiert Rechtschreib-, Komma- und Grammatikfehler
 4. Lehrkraft prüft die Vorschläge, passt die Rückmeldung an und druckt den Bogen
@@ -18,7 +20,7 @@ Der Schlüssel kommt von <https://platform.claude.com>. Dort eine Ausgabengrenze
 
 - **Der Schlüssel gehört nie in dieses Repository.** Es ist öffentlich. Der Schlüssel liegt nur im Speicher des jeweiligen Geräts.
 - Fotos, Texte und Namen liegen in der IndexedDB des Geräts. Es gibt keinen eigenen Server.
-- Foto und Abschrift gehen zur Auswertung an die Claude API. Das Modell setzt eine Speicherung von 30 Tagen voraus. Eingetippte Namen werden nicht mitgeschickt.
+- Foto und Abschrift, ebenso eingelesene Bewertungsbögen, gehen zur Auswertung an die Claude API. Das Modell setzt eine Speicherung von 30 Tagen voraus. Eingetippte Namen werden nicht mitgeschickt.
 - Der Einsatz mit echten Schülertexten sollte mit der Schulleitung geklärt sein.
 
 ## Entwicklung
